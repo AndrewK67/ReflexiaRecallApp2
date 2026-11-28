@@ -163,7 +163,8 @@ export function getRemainingReflections(): number | null {
     return null;
   }
 
-  const entries = JSON.parse(localStorage.getItem('entries') || '[]');
+  // Entries live under storageService's key, not 'entries' (audit RFX-10)
+  const entries = JSON.parse(localStorage.getItem('reflexia.entries.v1') || '[]');
   const reflectionCount = entries.filter(
     (e: any) => e.type === 'REFLECTION' || e.type === 'reflection'
   ).length;

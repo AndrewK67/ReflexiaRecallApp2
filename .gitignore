@@ -56,3 +56,10 @@ URGENT_FIXES_NEEDED.md
 
 # Draft files
 ReflectionFlow_IMPROVED.tsx
+
+# Security: never commit archives, exports or env files
+*.zip
+reflexia-report-*.txt
+.env
+.env.*
+!.env.example

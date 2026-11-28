@@ -14,7 +14,7 @@ However, the API key was included in the **initial commit** (commit `a872fd2`).
 
 **Option 1: Regenerate API Key (Recommended)**
 1. Go to Google AI Studio: https://aistudio.google.com/app/apikey
-2. Delete the old API key: `AIzaSyD9lRnmyih39UWFCHe4ESyycTx_BCJ8g6Y`
+2. Delete the old API key: `AIza…[revoked 28 Nov 2026]`
 3. Create a new API key
 4. Update your local `.env` file with the new key
 5. **Do NOT commit the new .env file**
