@@ -3,55 +3,21 @@
 
 import type { AIProvider } from "../aiProvider";
 import { OfflineProvider } from "./offlineProvider";
+import { callAI } from "../aiProxy";
 import { MODEL_CONFIG, PROFESSION_CONFIG } from "../../constants";
 import type { ReflectionModelId } from "../../types";
 
 export class GeminiProvider implements AIProvider {
-  private apiKey: string;
-  private modelName: string;
   private offlineFallback: OfflineProvider;
 
-  constructor(apiKey: string, modelName: string = "gemini-1.5-flash") {
-    this.apiKey = apiKey;
-    this.modelName = modelName;
+  // Security audit RFX-03: no API key here. Requests go to the server-side
+  // proxy (netlify/functions/ai.mts), which holds the key and picks the model.
+  constructor() {
     this.offlineFallback = new OfflineProvider();
   }
 
-  private hasValidKey(): boolean {
-    return typeof this.apiKey === "string" && this.apiKey.trim().length > 10;
-  }
-
   private async callGemini(prompt: string): Promise<string | null> {
-    if (!this.hasValidKey()) return null;
-
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${this.modelName}:generateContent?key=${this.apiKey}`;
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 700,
-          },
-        }),
-      });
-
-      const json = (await res.json()) as any;
-
-      if (!res.ok) {
-        console.warn(`Gemini request failed (${res.status}):`, json?.error?.message);
-        return null;
-      }
-
-      const text = json?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text ?? "").join("") ?? "";
-      return text.trim() || null;
-    } catch (error) {
-      console.warn("Gemini API error:", error);
-      return null;
-    }
+    return callAI(prompt, 0.6);
   }
 
   private safeProfessionPrefix(profession: string = "NONE"): string {

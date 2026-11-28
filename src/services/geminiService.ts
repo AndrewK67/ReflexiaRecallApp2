@@ -6,42 +6,12 @@ import { MODEL_CONFIG, PROFESSION_CONFIG } from "../constants";
 // - Signatures must accept existing call patterns.
 // - Works even with no API key by falling back to deterministic offline text.
 
-const API_KEY = (import.meta as any).env?.VITE_GEMINI_API_KEY as string | undefined;
-const MODEL = ((import.meta as any).env?.VITE_GEMINI_MODEL as string | undefined) ?? "gemini-1.5-flash";
+import { callAI } from "./aiProxy";
 
-function hasKey() {
-  return typeof API_KEY === "string" && API_KEY.trim().length > 10;
-}
-
+// Security audit RFX-03: AI calls go through the Netlify function proxy.
+// No API key is ever compiled into the app.
 async function callGemini(prompt: string): Promise<string | null> {
-  if (!hasKey()) return null;
-
-  const endpoint =
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${API_KEY}`;
-
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.6,
-        maxOutputTokens: 700,
-      },
-    }),
-  });
-
-  const json = (await res.json()) as any;
-
-  if (!res.ok) {
-    const msg = json?.error?.message ?? `Gemini request failed (${res.status})`;
-    throw new Error(msg);
-  }
-
-  const text =
-    json?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text ?? "").join("") ?? "";
-
-  return text.trim() || null;
+  return callAI(prompt, 0.6);
 }
 
 function safeProfessionPrefix(profession: string) {

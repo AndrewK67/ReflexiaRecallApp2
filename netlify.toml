@@ -1,6 +1,8 @@
 # Netlify configuration for Reflexia app
 
 [build]
+  # Server-side functions (AI proxy). Netlify also auto-detects this folder.
+  functions = "netlify/functions"
   # Build command
   command = "npm run build"
 
@@ -50,3 +52,6 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(self), microphone=(self), geolocation=()"
+    # Security audit RFX-05 (28 Nov 2026). AI calls go to our own Netlify
+    # function, so connect-src stays 'self'. Stripe entries are for checkout.
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.stripe.com; worker-src 'self' blob:; manifest-src 'self'; frame-src https://js.stripe.com https://checkout.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; upgrade-insecure-requests"

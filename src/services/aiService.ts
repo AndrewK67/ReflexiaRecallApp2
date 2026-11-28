@@ -6,8 +6,9 @@ import { OfflineProvider } from "./providers/offlineProvider";
 import { GeminiProvider } from "./providers/geminiProvider";
 
 // Configuration
-const API_KEY = (import.meta as any).env?.VITE_GEMINI_API_KEY as string | undefined;
-const MODEL = ((import.meta as any).env?.VITE_GEMINI_MODEL as string | undefined) ?? "gemini-1.5-flash";
+import { aiEnabled } from "./aiProxy";
+// Security audit RFX-03: online AI is switched on with VITE_AI_ENABLED=true and
+// runs through the Netlify function proxy. No key in the browser.
 
 /**
  * Get the appropriate AI provider based on configuration
@@ -15,10 +16,10 @@ const MODEL = ((import.meta as any).env?.VITE_GEMINI_MODEL as string | undefined
  */
 function getProvider(forceOffline: boolean = false): AIProvider {
   // Check if we have a valid API key and user hasn't forced offline
-  const hasKey = !forceOffline && typeof API_KEY === "string" && API_KEY.trim().length > 10;
+  const hasKey = !forceOffline && aiEnabled();
 
   if (hasKey) {
-    return new GeminiProvider(API_KEY, MODEL);
+    return new GeminiProvider();
   }
 
   return new OfflineProvider();
