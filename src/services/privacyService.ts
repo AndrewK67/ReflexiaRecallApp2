@@ -1,7 +1,7 @@
 /**
  * Privacy & Security Service
  * Handles entry locking, PIN management, and privacy modes
- * All encryption happens client-side for privacy
+ * NOTE: entries are NOT encrypted at rest yet (see SECURITY audit RFX-02). The PIN lock hides entries in the UI only.
  */
 
 import type { Entry } from '../types';
