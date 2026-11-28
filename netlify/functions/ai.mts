@@ -15,6 +15,10 @@
 //   AI_ALLOWED_ORIGINS  optional, comma-separated extra origins (e.g. the
 //                       Capacitor app's https://localhost)
 //
+// SWITCH: the function refuses to call Gemini unless VITE_AI_ENABLED=true (the
+// same flag that turns AI on in the app) or AI_ENABLED=true is set. A key left
+// in the environment therefore can't be spent while AI is meant to be off.
+//
 // LIMITS: the per-IP limiter below lives in one function instance's memory, so
 // it slows casual abuse but is not a hard global cap. The real backstop is a
 // budget alert and spend cap on the Google Cloud project that owns the key.
@@ -40,12 +44,17 @@ function rateLimited(ip: string): boolean {
   return false;
 }
 
-function allowedOrigins(): Set<string> {
-  const list = [process.env.URL, process.env.DEPLOY_PRIME_URL, process.env.DEPLOY_URL]
-    .concat((process.env.AI_ALLOWED_ORIGINS ?? '').split(','))
-    .map((o) => (o ?? '').trim().replace(/\/$/, ''))
-    .filter(Boolean);
-  return new Set(list);
+function allowedOrigins(req: Request): Set<string> {
+  // The page calling us must be served from this same site (production or a
+  // deploy preview), or be listed in AI_ALLOWED_ORIGINS (e.g. the Android app).
+  const own = new URL(req.url).origin;
+  const extra = (process.env.AI_ALLOWED_ORIGINS ?? '').split(',');
+  return new Set([own, ...extra].map((o) => o.trim().replace(/\/$/, '')).filter(Boolean));
+}
+
+/** AI must be deliberately switched on; a stored key alone is not enough. */
+function aiSwitchedOn(): boolean {
+  return process.env.VITE_AI_ENABLED === 'true' || process.env.AI_ENABLED === 'true';
 }
 
 const json = (status: number, body: unknown) =>
@@ -58,12 +67,11 @@ export default async (req: Request) => {
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed.' });
 
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return json(503, { error: 'AI is not configured.' });
+  if (!key || !aiSwitchedOn()) return json(503, { error: 'AI is not switched on.' });
 
   // Only our own pages may call this from a browser.
   const origin = (req.headers.get('origin') ?? '').replace(/\/$/, '');
-  const origins = allowedOrigins();
-  if (origins.size > 0 && !origins.has(origin)) return json(403, { error: 'Forbidden.' });
+  if (!allowedOrigins(req).has(origin)) return json(403, { error: 'Forbidden.' });
 
   const ip = req.headers.get('x-nf-client-connection-ip') ?? 'unknown';
   if (rateLimited(ip)) return json(429, { error: 'Too many AI requests. Try again later.' });

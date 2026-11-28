@@ -10,7 +10,7 @@
   publish = "dist"
 
   # Node version
-  environment = { NODE_VERSION = "18" }
+  environment = { NODE_VERSION = "22" }
 
 # SPA redirect for client-side routing
 [[redirects]]
