@@ -40,7 +40,7 @@ const Oracle: React.FC<OracleProps> = ({ entries, onClose }) => {
     } catch (e: any) {
       const msg = String(e?.message || e || "");
       if (msg.includes("NO_API_KEY")) {
-        setError("Oracle is locked — no API key found. Add VITE_GEMINI_API_KEY to your .env file.");
+        setError("Oracle is offline. Online AI isn't switched on for this version of Reflexia.");
       } else {
         setError("Oracle couldn’t respond just now. Try again.");
       }

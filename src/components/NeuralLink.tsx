@@ -78,12 +78,27 @@ const NeuralLink: React.FC<NeuralLinkProps> = ({ entries, profile, onUpdateProfi
 
   const handleRestorePick = () => fileInputRef.current?.click();
 
+  // Security audit RFX-07: validate, show what will change, keep a copy first.
   const handleRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
+    e.target.value = ''; // allow choosing the same file again
     if (!f) return;
-    const ok = await storageService.importBackup(f);
-    if (ok) window.location.reload();
-    else alert('Backup import failed (file format not recognised).');
+    const preview = await storageService.previewBackup(f);
+    if (!preview.ok) {
+      alert(`Nothing was changed. ${preview.reason}`);
+      return;
+    }
+    const when = preview.exportedAt ? ` from ${new Date(preview.exportedAt).toLocaleDateString('en-GB')}` : '';
+    const proceed = confirm(
+      `Replace your ${preview.currentEntries} current entr${preview.currentEntries === 1 ? 'y' : 'ies'} ` +
+        `with ${preview.incomingEntries} entr${preview.incomingEntries === 1 ? 'y' : 'ies'} from this backup${when}?\n\n` +
+        `A copy of your current data will be downloaded first, so you can undo this.`
+    );
+    if (!proceed) return;
+    storageService.exportBackup();
+    // Give the safety-copy download time to start before the page reloads.
+    if (storageService.applyBackup(preview.data)) setTimeout(() => window.location.reload(), 1500);
+    else alert('Restore failed: not enough storage space. Your current data was not changed.');
   };
 
   const handleReturnToOnboarding = () => {

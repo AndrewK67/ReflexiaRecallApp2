@@ -1,6 +1,20 @@
 // src/services/storageService.ts
 import type { Entry, UserProfile, UserStats } from '../types';
 
+// ---- Backup validation types (security audit RFX-07) ----
+const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
+const MAX_BACKUP_ENTRIES = 50_000;
+
+export interface ValidBackup {
+  profile: Partial<UserProfile> | null;
+  entries: Entry[];
+  stats: Partial<UserStats> | null;
+}
+
+export type BackupPreview =
+  | { ok: true; incomingEntries: number; currentEntries: number; exportedAt: string | null; data: ValidBackup }
+  | { ok: false; reason: string };
+
 const KEYS = {
   profile: 'reflexia.profile.v1',
   entries: 'reflexia.entries.v1',
@@ -197,19 +211,57 @@ export const storageService = {
     downloadTextFile(`reflexia-backup-${Date.now()}.json`, JSON.stringify(backup, null, 2));
   },
 
-  async importBackup(file: File): Promise<boolean> {
+  /**
+   * Security audit RFX-07 (28 Nov 2026): read and validate a backup file
+   * WITHOUT changing anything, so the UI can show what will be replaced.
+   */
+  async previewBackup(file: File): Promise<BackupPreview> {
+    if (file.size > MAX_BACKUP_BYTES) return { ok: false, reason: 'That file is too large to be a Reflexia backup.' };
+    let data: any;
     try {
-      const text = await file.text();
-      const data = JSON.parse(text);
-
-      if (data?.profile) localStorage.setItem(KEYS.profile, JSON.stringify(data.profile));
-      if (data?.entries) localStorage.setItem(KEYS.entries, JSON.stringify(data.entries));
-      if (data?.stats) localStorage.setItem(KEYS.stats, JSON.stringify(data.stats));
-
-      return true;
+      data = JSON.parse(await file.text());
     } catch {
-      return false;
+      return { ok: false, reason: 'That file is not a Reflexia backup (not valid JSON).' };
     }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { ok: false, reason: 'That file is not a Reflexia backup.' };
+    }
+    if (!Array.isArray(data.entries)) return { ok: false, reason: 'That backup has no entries list.' };
+    if (data.entries.length > MAX_BACKUP_ENTRIES) return { ok: false, reason: 'That backup has too many entries to be genuine.' };
+    const validType = (t: unknown) => typeof t === 'string' && ['reflection', 'incident', 'REFLECTION', 'INCIDENT'].includes(t);
+    const bad = data.entries.findIndex(
+      (e: any) => !e || typeof e !== 'object' || typeof e.id !== 'string' || !e.id || !validType(e.type) || typeof e.date !== 'string'
+    );
+    if (bad !== -1) return { ok: false, reason: `Entry ${bad + 1} in that backup is damaged or not a Reflexia entry.` };
+    if (data.profile != null && (typeof data.profile !== 'object' || Array.isArray(data.profile))) {
+      return { ok: false, reason: 'The profile section of that backup is damaged.' };
+    }
+    if (data.stats != null && (typeof data.stats !== 'object' || Array.isArray(data.stats))) {
+      return { ok: false, reason: 'The stats section of that backup is damaged.' };
+    }
+    return {
+      ok: true,
+      incomingEntries: data.entries.length,
+      currentEntries: storageService.loadEntries().length,
+      exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : null,
+      data: { profile: data.profile ?? null, entries: data.entries, stats: data.stats ?? null },
+    };
+  },
+
+  /** Replace current data with a backup that previewBackup() has validated. */
+  applyBackup(data: ValidBackup): boolean {
+    // Entries first: they're the largest write, so if storage is full nothing
+    // else has been touched yet.
+    if (!safeSetItem(KEYS.entries, JSON.stringify(data.entries))) return false;
+    if (data.profile) safeSetItem(KEYS.profile, JSON.stringify(data.profile));
+    if (data.stats) safeSetItem(KEYS.stats, JSON.stringify(data.stats));
+    return true;
+  },
+
+  /** Kept for existing callers: validate first, then apply. */
+  async importBackup(file: File): Promise<boolean> {
+    const preview = await storageService.previewBackup(file);
+    return preview.ok ? storageService.applyBackup(preview.data) : false;
   },
 
   // ---- Recent Names ----
